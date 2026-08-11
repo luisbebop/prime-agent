@@ -32,6 +32,12 @@ import {
 	getDaemonUpdateRestartManifestPath,
 	VERSION,
 } from "../../config.js";
+import type {
+	AgentFederationController,
+	AgentFederationMutationResult,
+	AgentFederationPeer,
+	AgentFederationStatus,
+} from "../../core/agent-federation.js";
 import {
 	AGENT_FAMILY_REACH_ERROR,
 	AGENT_MESSAGE_SOURCE,
@@ -190,6 +196,7 @@ import {
 import { assertDaemonSupervisorOwnerCurrent, isDaemonShutdownAdmissionActive } from "./daemon-supervisor-ownership.js";
 import {
 	DAEMON_WORKER_ACTIVE_SESSION_ID_ENV,
+	DAEMON_WORKER_FEDERATION_ENABLED_ENV,
 	DAEMON_WORKER_RECOVERY_JOURNAL_ENV,
 	DAEMON_WORKER_ROLE_ENV,
 	DAEMON_WORKER_SUPERVISOR_SOCKET_ENV,
@@ -809,6 +816,7 @@ export class AgentDaemon {
 			const launch = createCliSubprocessLaunchSpec(["--mode", "daemon", "--daemon-socket", supervisorSocketPath]);
 			const environment = createCliSubprocessEnv();
 			delete environment[DAEMON_WORKER_ROLE_ENV];
+			delete environment[DAEMON_WORKER_FEDERATION_ENABLED_ENV];
 			delete environment[DAEMON_WORKER_TOKEN_ENV];
 			delete environment[DAEMON_WORKER_ACTIVE_SESSION_ID_ENV];
 			delete environment[DAEMON_WORKER_RECOVERY_JOURNAL_ENV];
@@ -1511,6 +1519,9 @@ export class AgentDaemon {
 							},
 						},
 						agentMessageController: this.createAgentMessageController(() => stateRef),
+						...(process.env[DAEMON_WORKER_FEDERATION_ENABLED_ENV] === "1"
+							? { agentFederationController: this.createAgentFederationController(() => stateRef) }
+							: {}),
 						agentObserveController: this.createAgentObserveController(() => stateRef),
 					},
 				}),
@@ -2330,6 +2341,9 @@ export class AgentDaemon {
 					includeGoals: options.includeGoals,
 					includeCompactSkill: options.includeCompactSkill,
 					agentMessageController: this.createAgentMessageController(() => stateRef),
+					...(process.env[DAEMON_WORKER_FEDERATION_ENABLED_ENV] === "1"
+						? { agentFederationController: this.createAgentFederationController(() => stateRef) }
+						: {}),
 					agentObserveController: this.createAgentObserveController(() => stateRef),
 					rlmHeartbeatController: {
 						listRlmHeartbeats: (listOptions) => {
@@ -2720,6 +2734,9 @@ export class AgentDaemon {
 					sessionOptions: {
 						...(rehydratedModel ? { model: rehydratedModel } : {}),
 						agentMessageController: this.createAgentMessageController(() => stateRef),
+						...(process.env[DAEMON_WORKER_FEDERATION_ENABLED_ENV] === "1"
+							? { agentFederationController: this.createAgentFederationController(() => stateRef) }
+							: {}),
 						agentObserveController: this.createAgentObserveController(() => stateRef),
 						rlmHeartbeatController: {
 							listRlmHeartbeats: (listOptions) => {
@@ -2842,6 +2859,63 @@ export class AgentDaemon {
 					origin: "agent",
 				}),
 		};
+	}
+
+	private createAgentFederationController(
+		getCurrentState: () => ActiveSessionState | undefined,
+	): AgentFederationController {
+		const requireCurrentState = () => {
+			const current = getCurrentState();
+			if (!current) {
+				throw new Error("Federation state is not ready for this session yet");
+			}
+			return current;
+		};
+		return {
+			status: () => this.requestSupervisorFederation<AgentFederationStatus>("status"),
+			peers: async () => (await this.requestSupervisorFederation<{ peers: AgentFederationPeer[] }>("peers")).peers,
+			pair: (phrase) => this.requestSupervisorFederation<AgentFederationMutationResult>("pair", { phrase }),
+			accept: (phrase) => this.requestSupervisorFederation<AgentFederationMutationResult>("accept", { phrase }),
+			block: (phrase) => this.requestSupervisorFederation<AgentFederationMutationResult>("block", { phrase }),
+			unblock: (phrase) => this.requestSupervisorFederation<AgentFederationMutationResult>("unblock", { phrase }),
+			send: (target, message) => {
+				const current = requireCurrentState();
+				const workerToken = this.options.worker?.authenticationToken;
+				if (!workerToken) throw new Error("Federation agent sends require a daemon worker");
+				return this.requestSupervisorFederation<AgentSessionMessageReceipt>("send", {
+					target,
+					message,
+					fromActiveSessionId: current.activeSessionId,
+					workerToken,
+				});
+			},
+		};
+	}
+
+	private async requestSupervisorFederation<T>(
+		action: "status" | "peers" | "pair" | "accept" | "block" | "unblock" | "send",
+		input: {
+			phrase?: string;
+			target?: string;
+			message?: string;
+			fromActiveSessionId?: string;
+			workerToken?: string;
+		} = {},
+	): Promise<T> {
+		const supervisorSocketPath = process.env[DAEMON_WORKER_SUPERVISOR_SOCKET_ENV];
+		if (!supervisorSocketPath) {
+			throw new Error("Federation requires a daemon supervisor");
+		}
+		const client = new DaemonClient(supervisorSocketPath);
+		try {
+			await client.connect(1_000);
+			await client.waitForHello(1_000);
+			const response = await client.request({ type: "federation", action, ...input }, 30_000);
+			if (!response.success) throw deserializeDaemonError(response);
+			return response.data as T;
+		} finally {
+			client.close();
+		}
 	}
 
 	private createAgentObserveController(getCurrentState: () => ActiveSessionState | undefined): AgentObserveController {

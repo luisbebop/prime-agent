@@ -186,6 +186,13 @@ const CANONICAL_BUILTIN_SLASH_COMMANDS: ReadonlyArray<BuiltinSlashCommand> = [
 		takesArgument: true,
 	},
 	{ name: "heartbeats", description: "View and manage all user and agent heartbeats" },
+	{
+		name: "federation",
+		description: "Manage cross-machine swarm peers and messages",
+		argumentHint:
+			"[status|peers|pair <phrase>|accept <phrase>|block <phrase>|unblock <phrase>|send <phrase[/agent]> <message>]",
+		takesArgument: true,
+	},
 	{ name: "reload", description: "Reload keybindings, extensions, skills, prompts, and themes" },
 	{
 		name: "fullscreen",

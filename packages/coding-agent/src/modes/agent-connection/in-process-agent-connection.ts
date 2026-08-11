@@ -34,6 +34,9 @@ import type {
 	AgentConnectionEventListener,
 	AgentConnectionExecuteBashOptions,
 	AgentConnectionExtensionUiResponse,
+	AgentConnectionFederationMutationResult,
+	AgentConnectionFederationPeer,
+	AgentConnectionFederationStatus,
 	AgentConnectionForkOptions,
 	AgentConnectionHeartbeat,
 	AgentConnectionModel,
@@ -248,6 +251,34 @@ export class InProcessAgentConnection implements AgentConnection {
 
 	async updateHeartbeat(_action: AgentHeartbeatUpdateAction): Promise<AgentCronJob | undefined> {
 		throw new Error("Heartbeats require daemon mode");
+	}
+
+	async getFederationStatus(): Promise<AgentConnectionFederationStatus> {
+		throw new Error("Federation requires daemon mode");
+	}
+
+	async listFederationPeers(): Promise<AgentConnectionFederationPeer[]> {
+		throw new Error("Federation requires daemon mode");
+	}
+
+	async pairFederationPeer(_phrase: string): Promise<AgentConnectionFederationMutationResult> {
+		throw new Error("Federation requires daemon mode");
+	}
+
+	async acceptFederationPeer(_phrase: string): Promise<AgentConnectionFederationMutationResult> {
+		throw new Error("Federation requires daemon mode");
+	}
+
+	async blockFederationPeer(_phrase: string): Promise<AgentConnectionFederationMutationResult> {
+		throw new Error("Federation requires daemon mode");
+	}
+
+	async unblockFederationPeer(_phrase: string): Promise<AgentConnectionFederationMutationResult> {
+		throw new Error("Federation requires daemon mode");
+	}
+
+	async sendFederationMessage(_target: string, _message: string): Promise<AgentSessionMessageReceipt> {
+		throw new Error("Federation requires daemon mode");
 	}
 
 	async sendAgentMessage(_targetActiveSessionId: string, _message: string): Promise<AgentSessionMessageReceipt> {

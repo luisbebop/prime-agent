@@ -702,6 +702,7 @@ export function resolveRuntimeSessionOptions(
 		includeCompactSkill: runtimeSessionOptions?.includeCompactSkill,
 		rlmHeartbeatController: runtimeSessionOptions?.rlmHeartbeatController,
 		agentMessageController: runtimeSessionOptions?.agentMessageController,
+		agentFederationController: runtimeSessionOptions?.agentFederationController,
 		agentObserveController: runtimeSessionOptions?.agentObserveController,
 		autonomous:
 			(runtimeSessionOptions?.rlmDepth ?? 0) > 0

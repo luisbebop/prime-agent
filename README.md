@@ -26,6 +26,11 @@ Prime Agent: A Self-Improving RLM Agent
 > ./prime-agent.sh send <phrase>/<agent> "hello from another machine"
 > ```
 >
+> Inside the TUI, use `/federation status`, `/federation peers`,
+> `/federation pair <phrase>`, and `/federation send <phrase[/agent]> <message>`.
+> Model agents use the pre-imported Python API: `await federation.status()` and
+> `await federation.send(target, message)`.
+>
 > To run your own relay instead: `cd federation-relay && cargo build --release`
 > and point `PRIME_AGENT_FEDERATION_RELAY` at `ws://<host>:8787`.
 

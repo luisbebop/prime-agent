@@ -18,6 +18,7 @@ import { isSessionSummaryBusy, type SessionSummary } from "../modes/daemon/daemo
 import { defaultDaemonSocketPath } from "../modes/daemon/daemon-socket.js";
 import {
 	DAEMON_WORKER_ACTIVE_SESSION_ID_ENV,
+	DAEMON_WORKER_FEDERATION_ENABLED_ENV,
 	DAEMON_WORKER_RECOVERY_JOURNAL_ENV,
 	DAEMON_WORKER_ROLE_ENV,
 	DAEMON_WORKER_SUPERVISOR_SOCKET_ENV,
@@ -359,6 +360,7 @@ async function ensureDaemonRunning(socketPath: string, spawnCwd?: string): Promi
 	// on the socket but never sends the daemon_hello handshake.
 	const env = createCliSubprocessEnv();
 	delete env[DAEMON_WORKER_ROLE_ENV];
+	delete env[DAEMON_WORKER_FEDERATION_ENABLED_ENV];
 	delete env[DAEMON_WORKER_TOKEN_ENV];
 	delete env[DAEMON_WORKER_ACTIVE_SESSION_ID_ENV];
 	delete env[DAEMON_WORKER_RECOVERY_JOURNAL_ENV];

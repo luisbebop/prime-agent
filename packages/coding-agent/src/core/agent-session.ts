@@ -52,6 +52,11 @@ import { theme } from "../modes/interactive/theme/theme.js";
 import { stripFrontmatter } from "../utils/frontmatter.js";
 import { sleep } from "../utils/sleep.js";
 import {
+	type AgentFederationController,
+	createAgentFederationHostHandlers,
+	FEDERATION_SKILL_NAME,
+} from "./agent-federation.js";
+import {
 	AGENT_MESSAGE_CUSTOM_TYPE,
 	AGENT_MESSAGE_RECEIVED_PREVIEW_LABEL,
 	AGENT_MESSAGE_SKILL_NAME,
@@ -435,6 +440,8 @@ export interface AgentSessionConfig {
 	includeGoals?: boolean;
 	/** Daemon-backed agent-to-agent messaging bridge. Omitted for local-only sessions. */
 	agentMessageController?: AgentSessionMessageController;
+	/** Cross-machine federation bridge. Omitted outside a federation-enabled daemon worker. */
+	agentFederationController?: AgentFederationController;
 	/** Daemon-backed read-only active-session observation bridge. Omitted for local-only sessions. */
 	agentObserveController?: AgentObserveController;
 	/**
@@ -1183,6 +1190,7 @@ export class AgentSession {
 	private _includeCompactSkill: boolean;
 	private _rlmHeartbeatController?: AgentRlmHeartbeatController;
 	private _agentMessageController?: AgentSessionMessageController;
+	private _agentFederationController?: AgentFederationController;
 	private _agentObserveController?: AgentObserveController;
 	private _mcpManager?: McpManager;
 	private _baseToolsOverride?: Record<string, AgentTool>;
@@ -1304,6 +1312,7 @@ export class AgentSession {
 		this._includeCompactSkill = config.includeCompactSkill ?? this.settingsManager.getCompactionAgentCallable();
 		this._rlmHeartbeatController = config.rlmHeartbeatController;
 		this._agentMessageController = config.agentMessageController;
+		this._agentFederationController = config.agentFederationController;
 		this._agentObserveController = config.agentObserveController;
 		this._mcpManager = config.mcpManager;
 		this._baseToolsOverride = config.baseToolsOverride;
@@ -8748,6 +8757,9 @@ export class AgentSession {
 		if (!this._agentMessageController) {
 			skills = skills.filter((skill) => skill.name !== AGENT_MESSAGE_SKILL_NAME);
 		}
+		if (!this._agentFederationController) {
+			skills = skills.filter((skill) => skill.name !== FEDERATION_SKILL_NAME);
+		}
 		if (!this._agentObserveController) {
 			skills = skills.filter((skill) => skill.name !== AGENT_OBSERVE_SKILL_NAME);
 		}
@@ -8802,6 +8814,9 @@ export class AgentSession {
 				.filter((skill) => !skill.disableModelInvocation)
 				.map((skill) => skill.name),
 		);
+		if (this._agentFederationController && visibleKernelSkillNames.has(FEDERATION_SKILL_NAME)) {
+			Object.assign(handlers, createAgentFederationHostHandlers(this._agentFederationController));
+		}
 		if (this._agentMessageController && visibleKernelSkillNames.has(AGENT_MESSAGE_SKILL_NAME)) {
 			Object.assign(
 				handlers,

@@ -60,8 +60,10 @@ export const DAEMON_COMMAND_ENVELOPE_MIN_PROTOCOL_VERSION = 7;
 // Revision 14 carries the client's monotonic telemetry opt-out on attach and reattach.
 // Revision 15 adds the mutate_queued_message command and queue_message_mutation capability.
 // Revision 16 adds the "stopping" workerState and stops reporting disconnected workers as "ready".
-export const DAEMON_SCHEMA_REVISION = 16;
-export const DAEMON_SCHEMA_ID = "protocol-7-schema-16-1bcb9e7f1a49";
+// Revision 17 adds the federation command and federationSenderName on send_message.
+// Revision 18 adds federation unblock and authenticated worker-source attribution.
+export const DAEMON_SCHEMA_REVISION = 18;
+export const DAEMON_SCHEMA_ID = "protocol-7-schema-18-6799bd0424d5";
 
 export type DaemonProtocolName = typeof DAEMON_PROTOCOL_NAME;
 export type DaemonProtocolVersion = number;
@@ -100,7 +102,8 @@ export type DaemonServerCapability =
 	| "transient_bash"
 	| "session_input_admission"
 	| "prompt_admission_cancellation"
-	| "queue_message_mutation";
+	| "queue_message_mutation"
+	| "federation";
 
 export type DaemonReplayStatus = "complete" | "partial" | "unavailable";
 
@@ -479,10 +482,14 @@ export type DaemonCommand =
 	| {
 			id?: string;
 			type: "federation";
-			action: "status" | "peers" | "pair" | "accept" | "block" | "send";
+			action: "status" | "peers" | "pair" | "accept" | "block" | "unblock" | "send";
 			phrase?: string;
 			target?: string;
 			message?: string;
+			/** Internal worker/TUI source identity; never accepted from Python payloads. */
+			fromActiveSessionId?: string;
+			/** Authenticates an internal worker-origin source across client ownership scopes. */
+			workerToken?: string;
 	  }
 	| { id?: string; type: "agent_messages_status"; activeSessionId?: string }
 	| { id?: string; type: "agent_messages_pause"; activeSessionId?: string }
@@ -659,6 +666,8 @@ const DELETE_RLM_SUBAGENT_COMMAND = {
 } as const;
 const FLAT_SESSION_TREE_COMMAND = { minProtocol: 7 } as const;
 const TELEMETRY_POLICY_COMMAND = { minProtocol: 7, minSchemaRevision: 14 } as const;
+const FEDERATION_COMMAND = { minProtocol: 7, minSchemaRevision: 17, capability: "federation" } as const;
+const FEDERATION_SCHEMA_18_COMMAND = { minProtocol: 7, minSchemaRevision: 18, capability: "federation" } as const;
 
 export const DAEMON_COMMAND_COMPATIBILITY = {
 	ack_result: LEGACY_DAEMON_COMMAND,
@@ -682,7 +691,7 @@ export const DAEMON_COMMAND_COMPATIBILITY = {
 	append_custom_message: LEGACY_DAEMON_COMMAND,
 	resume_queue: SESSION_INPUT_ADMISSION_COMMAND,
 	send_message: LEGACY_DAEMON_COMMAND,
-	federation: LEGACY_DAEMON_COMMAND,
+	federation: FEDERATION_COMMAND,
 	agent_messages_status: LEGACY_DAEMON_COMMAND,
 	agent_messages_pause: LEGACY_DAEMON_COMMAND,
 	agent_messages_resume: LEGACY_DAEMON_COMMAND,
@@ -763,7 +772,11 @@ export const DAEMON_COMMAND_COMPATIBILITY = {
 } as const satisfies Record<DaemonCommandName, DaemonCommandCompatibility>;
 
 export function getDaemonCommandCompatibilities(command: DaemonCommand): readonly DaemonCommandCompatibility[] {
-	const compatibility = DAEMON_COMMAND_COMPATIBILITY[command.type];
+	const compatibility =
+		command.type === "federation" &&
+		(command.action === "unblock" || command.fromActiveSessionId !== undefined || command.workerToken !== undefined)
+			? FEDERATION_SCHEMA_18_COMMAND
+			: DAEMON_COMMAND_COMPATIBILITY[command.type];
 	const carriesTelemetryPolicy =
 		((command.type === "attach" || command.type === "reattach") && command.telemetryDisabled !== undefined) ||
 		(command.type === "create" && command.config?.telemetryDisabled !== undefined);

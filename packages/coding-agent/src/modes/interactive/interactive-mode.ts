@@ -481,7 +481,7 @@ export class BrandSplashHeader implements Component {
 }
 
 /** Federation banner line: this daemon's 3-word swarm address, when federation is enabled. */
-function getFederationSplashMetadata(): readonly BrandSplashMetadataLine[] {
+export function getFederationSplashMetadata(): readonly BrandSplashMetadataLine[] {
 	if (!process.env.PRIME_AGENT_FEDERATION_RELAY?.trim()) {
 		return [];
 	}
@@ -537,6 +537,16 @@ const HEARTBEAT_ARGUMENT_COMPLETIONS: AutocompleteItem[] = [
 		label: "--follow-up <instruction>",
 		description: "Deliver as a follow-up after the current turn finishes",
 	},
+];
+
+const FEDERATION_ARGUMENT_COMPLETIONS: AutocompleteItem[] = [
+	{ value: "status", label: "status", description: "Show relay connection and this swarm address" },
+	{ value: "peers", label: "peers", description: "List local peer trust records" },
+	{ value: "pair ", label: "pair <phrase>", description: "Request explicit pairing" },
+	{ value: "accept ", label: "accept <phrase>", description: "Accept a pending request" },
+	{ value: "block ", label: "block <phrase>", description: "Block a peer phrase" },
+	{ value: "unblock ", label: "unblock <phrase>", description: "Allow a fresh pairing request" },
+	{ value: "send ", label: "send <phrase[/agent]> <message>", description: "Send to a paired remote session" },
 ];
 
 const DEAD_TERMINAL_ERROR_CODES = new Set(["EIO", "EPIPE", "ENOTCONN"]);
@@ -1297,6 +1307,12 @@ export class InteractiveMode {
 		if (heartbeatCommand) {
 			heartbeatCommand.getArgumentCompletions = (prefix: string): AutocompleteItem[] | null =>
 				this.getHeartbeatArgumentCompletions(prefix);
+		}
+
+		const federationCommand = slashCommands.find((command) => command.name === "federation");
+		if (federationCommand) {
+			federationCommand.getArgumentCompletions = (prefix: string): AutocompleteItem[] | null =>
+				this.getFederationArgumentCompletions(prefix);
 		}
 
 		const connectionCommands = this.connectionCommands;
@@ -4784,6 +4800,12 @@ export class InteractiveMode {
 					await this.showHeartbeatManager();
 					return;
 				}
+				if (commandName === "federation") {
+					this.echoLocalCommand(text);
+					this.editor.setText("");
+					await this.handleFederationCommand(commandArgs);
+					return;
+				}
 				if (commandName === "changelog" && !commandArgs) {
 					this.echoLocalCommand(text);
 					this.handleChangelogCommand();
@@ -7921,6 +7943,17 @@ export class InteractiveMode {
 		}));
 	}
 
+	private getFederationArgumentCompletions(prefix: string): AutocompleteItem[] | null {
+		if (/\s/.test(prefix)) return null;
+		const term = prefix.trim().toLowerCase();
+		const filtered = term
+			? FEDERATION_ARGUMENT_COMPLETIONS.filter(
+					(item) => item.value.trim().startsWith(term) || item.label.toLowerCase().startsWith(term),
+				)
+			: FEDERATION_ARGUMENT_COMPLETIONS;
+		return filtered.length === 0 ? null : filtered;
+	}
+
 	private getHeartbeatArgumentCompletions(prefix: string): AutocompleteItem[] | null {
 		const term = prefix.trim().toLowerCase();
 		const filtered = term
@@ -9131,6 +9164,87 @@ export class InteractiveMode {
 				this.showError(
 					`RLM max depth set for this chat, but the global default was not saved: ${result.globalError}`,
 				);
+			}
+		} catch (error) {
+			this.showError(error instanceof Error ? error.message : String(error));
+		}
+	}
+
+	private renderFederationInfo(info: string): void {
+		this.chatContainer.addChild(new Spacer(1));
+		this.chatContainer.addChild(new Text(info, 1, 0));
+		this.ui.requestRender();
+	}
+
+	private async handleFederationCommand(args: string): Promise<void> {
+		const usage =
+			"Usage: /federation [status|peers|pair <phrase>|accept <phrase>|block <phrase>|unblock <phrase>|send <phrase[/agent]> <message>]";
+		const trimmed = args.trim();
+		const separator = trimmed.search(/\s/);
+		const action = (separator === -1 ? trimmed : trimmed.slice(0, separator)) || "status";
+		const rest = separator === -1 ? "" : trimmed.slice(separator).trim();
+		try {
+			switch (action) {
+				case "status": {
+					if (rest) throw new Error(usage);
+					const status = await this.agentConnection.getFederationStatus();
+					const connected = status.connected
+						? theme.fg("success", "connected")
+						: theme.fg("warning", "disconnected");
+					let info = `${theme.bold("Federation")}\n\n`;
+					info += `${theme.fg("dim", "Swarm:")} ${status.phrase ?? "—"}\n`;
+					info += `${theme.fg("dim", "Relay:")} ${status.relayUrl} (${connected})\n`;
+					info += `${theme.fg("dim", "Peers:")} ${status.peers.length}`;
+					this.renderFederationInfo(info);
+					return;
+				}
+				case "peers": {
+					if (rest) throw new Error(usage);
+					const peers = await this.agentConnection.listFederationPeers();
+					let info = `${theme.bold("Federation Peers")}\n\n`;
+					if (peers.length === 0) {
+						info += theme.fg("dim", "No peers yet. Use /federation pair <phrase>.");
+					} else {
+						for (const peer of peers) {
+							info += `${theme.fg("dim", "•")} ${peer.phrase}  ${peer.status}\n`;
+						}
+						info = info.trimEnd();
+					}
+					this.renderFederationInfo(info);
+					return;
+				}
+				case "pair":
+				case "accept":
+				case "block":
+				case "unblock": {
+					if (!rest || /\s/.test(rest)) throw new Error(usage);
+					const result =
+						action === "pair"
+							? await this.agentConnection.pairFederationPeer(rest)
+							: action === "accept"
+								? await this.agentConnection.acceptFederationPeer(rest)
+								: action === "block"
+									? await this.agentConnection.blockFederationPeer(rest)
+									: await this.agentConnection.unblockFederationPeer(rest);
+					this.renderFederationInfo(`${theme.bold("Federation")}\n\n${result.status}: ${result.phrase}`);
+					return;
+				}
+				case "send": {
+					const match = /^(\S+)\s+([\s\S]+)$/.exec(rest);
+					if (!match) throw new Error(usage);
+					const target = match[1];
+					const message = match[2];
+					const receipt = await this.agentConnection.sendFederationMessage(target, message);
+					this.renderFederationInfo(
+						`${theme.bold("Federation")}\n\n${receipt.deliveryStatus === "queued" ? "Queued for" : "Sent to"} ${receipt.target.sessionName ?? receipt.target.activeSessionId}`,
+					);
+					return;
+				}
+				case "help":
+					this.renderFederationInfo(`${theme.bold("Federation")}\n\n${usage}`);
+					return;
+				default:
+					throw new Error(usage);
 			}
 		} catch (error) {
 			this.showError(error instanceof Error ? error.message : String(error));

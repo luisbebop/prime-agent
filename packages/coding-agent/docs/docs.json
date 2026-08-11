@@ -28,6 +28,10 @@
           "path": "long-running-agents.md"
         },
         {
+          "title": "Federation",
+          "path": "federation.md"
+        },
+        {
           "title": "Providers",
           "path": "providers.md"
         },

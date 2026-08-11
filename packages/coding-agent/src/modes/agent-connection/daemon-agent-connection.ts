@@ -50,6 +50,9 @@ import type {
 	AgentConnectionEventListener,
 	AgentConnectionExecuteBashOptions,
 	AgentConnectionExtensionUiResponse,
+	AgentConnectionFederationMutationResult,
+	AgentConnectionFederationPeer,
+	AgentConnectionFederationStatus,
 	AgentConnectionForkOptions,
 	AgentConnectionHeartbeat,
 	AgentConnectionModel,
@@ -662,6 +665,60 @@ export class DaemonAgentConnection implements AgentConnection {
 			action,
 		});
 		return data.heartbeat ?? undefined;
+	}
+
+	async getFederationStatus(): Promise<AgentConnectionFederationStatus> {
+		return this.requestData<AgentConnectionFederationStatus>({ type: "federation", action: "status" });
+	}
+
+	async listFederationPeers(): Promise<AgentConnectionFederationPeer[]> {
+		const data = await this.requestData<{ peers: AgentConnectionFederationPeer[] }>({
+			type: "federation",
+			action: "peers",
+		});
+		return data.peers;
+	}
+
+	async pairFederationPeer(phrase: string): Promise<AgentConnectionFederationMutationResult> {
+		return this.requestData<AgentConnectionFederationMutationResult>({
+			type: "federation",
+			action: "pair",
+			phrase,
+		});
+	}
+
+	async acceptFederationPeer(phrase: string): Promise<AgentConnectionFederationMutationResult> {
+		return this.requestData<AgentConnectionFederationMutationResult>({
+			type: "federation",
+			action: "accept",
+			phrase,
+		});
+	}
+
+	async blockFederationPeer(phrase: string): Promise<AgentConnectionFederationMutationResult> {
+		return this.requestData<AgentConnectionFederationMutationResult>({
+			type: "federation",
+			action: "block",
+			phrase,
+		});
+	}
+
+	async unblockFederationPeer(phrase: string): Promise<AgentConnectionFederationMutationResult> {
+		return this.requestData<AgentConnectionFederationMutationResult>({
+			type: "federation",
+			action: "unblock",
+			phrase,
+		});
+	}
+
+	async sendFederationMessage(target: string, message: string): Promise<AgentSessionMessageReceipt> {
+		return this.requestData<AgentSessionMessageReceipt>({
+			type: "federation",
+			action: "send",
+			target,
+			message,
+			fromActiveSessionId: this.activeSessionId,
+		});
 	}
 
 	async sendAgentMessage(targetActiveSessionId: string, message: string): Promise<AgentSessionMessageReceipt> {
@@ -2096,6 +2153,7 @@ function invalidatesCachedSnapshot(commandType: DaemonCommandBody["type"]): bool
 		case "get_queue":
 		case "cron_list":
 		case "heartbeats_list":
+		case "federation":
 		case "get_session_context":
 		case "get_session_tree":
 		case "get_user_messages_for_forking":

@@ -138,6 +138,39 @@ describe("daemon protocol helpers", () => {
 		expect(DAEMON_SCHEMA_REVISION).toBeGreaterThanOrEqual(16);
 	});
 
+	it("gates the federation command at its introducing schema revision", () => {
+		// Revision 17 adds the federation command and federationSenderName on
+		// send_message. The federation command is capability-gated: a client
+		// must check the "federation" server capability before sending it, so
+		// an older daemon that has no handler for it never receives one.
+		// federationSenderName is an optional field on the legacy send_message
+		// command, so old daemons simply ignore it (no gate needed).
+		expect(DAEMON_SCHEMA_REVISION).toBeGreaterThanOrEqual(17);
+		expect(DAEMON_COMMAND_COMPATIBILITY.federation).toEqual({
+			minProtocol: 7,
+			minSchemaRevision: 17,
+			capability: "federation",
+		});
+		// Federation is optional at runtime; only a supervisor that actually
+		// started the service advertises it in daemon_hello.
+		expect(DAEMON_DEFAULT_SERVER_CAPABILITIES).not.toContain("federation");
+		expect(getDaemonCommandCompatibilities({ type: "federation", action: "status" })).toEqual([
+			{ minProtocol: 7, minSchemaRevision: 17, capability: "federation" },
+		]);
+		expect(
+			getDaemonCommandCompatibilities({ type: "federation", action: "unblock", phrase: "prime-awakens-cosmos" }),
+		).toEqual([{ minProtocol: 7, minSchemaRevision: 18, capability: "federation" }]);
+		expect(
+			getDaemonCommandCompatibilities({
+				type: "federation",
+				action: "send",
+				target: "prime-awakens-cosmos/researcher",
+				message: "hello",
+				fromActiveSessionId: "active-local",
+			}),
+		).toEqual([{ minProtocol: 7, minSchemaRevision: 18, capability: "federation" }]);
+	});
+
 	it("keeps refine failure events backward-compatible on the existing session event channel", () => {
 		const event: DaemonOutbound = {
 			type: "session_event",

@@ -385,6 +385,7 @@ export async function createAgentSession(options: CreateAgentSessionOptions = {}
 		includeCompactSkill: options.includeCompactSkill,
 		rlmHeartbeatController: options.rlmHeartbeatController,
 		agentMessageController: options.agentMessageController,
+		agentFederationController: options.agentFederationController,
 		agentObserveController: options.agentObserveController,
 		extensionRunnerRef,
 		rlmDepth: options.rlmDepth,

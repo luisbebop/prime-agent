@@ -385,6 +385,7 @@ describe("runtime session option resolution", () => {
 			updateRlmHeartbeat: () => undefined,
 			deleteRlmHeartbeat: () => undefined,
 		};
+		const agentFederationController = {} as NonNullable<CreateAgentSessionOptions["agentFederationController"]>;
 
 		const resolved = resolveRuntimeSessionOptions(
 			{
@@ -394,6 +395,7 @@ describe("runtime session option resolution", () => {
 			},
 			{
 				model: runtimeModel,
+				agentFederationController,
 				rlmHeartbeatController,
 				rlmDepth: 1,
 				rlmSessionDir: "/tmp/rlm-session",
@@ -404,6 +406,7 @@ describe("runtime session option resolution", () => {
 			model: runtimeModel,
 			tools: ["ipython"],
 			customTools: [],
+			agentFederationController,
 			rlmHeartbeatController,
 			rlmDepth: 1,
 			rlmSessionDir: "/tmp/rlm-session",

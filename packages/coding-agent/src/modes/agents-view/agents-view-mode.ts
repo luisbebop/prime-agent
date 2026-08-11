@@ -46,7 +46,7 @@ import {
 } from "../daemon/saved-session-catalog.js";
 import { CustomEditor } from "../interactive/components/custom-editor.js";
 import { keyText } from "../interactive/components/keybinding-hints.js";
-import { BrandSplashHeader, InteractiveMode } from "../interactive/interactive-mode.js";
+import { BrandSplashHeader, getFederationSplashMetadata, InteractiveMode } from "../interactive/interactive-mode.js";
 import type { InteractiveModeUiServices } from "../interactive/interactive-mode-services.js";
 import { ClientPromptStashStore } from "../interactive/prompt-stash-state.js";
 import {
@@ -822,6 +822,7 @@ export class AgentsViewMode implements Component, Focusable {
 				getExtraMetadata: () => {
 					const root = this.scopeRootSummary;
 					return [
+						...getFederationSplashMetadata(),
 						{ label: "agents", value: this.getAgentCountsText() },
 						{ label: "scope", value: root ? getAgentsViewSessionTitle(root) : "global" },
 						{ label: "depth", value: String(getAgentsViewDepth(root)) },

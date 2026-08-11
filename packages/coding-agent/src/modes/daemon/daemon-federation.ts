@@ -23,269 +23,314 @@ import {
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { WebSocket } from "undici";
+import type {
+	AgentFederationPeer,
+	AgentFederationPeerStatus,
+	AgentFederationStatus,
+} from "../../core/agent-federation.js";
 
-// 256 words -> 3-word phrases give ~16.7M addresses; the relay enforces
-// uniqueness per registry. Fine for a v1 rendezvous namespace.
-const PHRASE_WORDS: readonly string[] = [
-	"amber",
-	"anchor",
-	"apex",
-	"arbor",
-	"atlas",
-	"aurora",
-	"autumn",
-	"azure",
-	"bacon",
-	"basil",
-	"beacon",
-	"birch",
-	"bison",
-	"bloom",
-	"breeze",
-	"brook",
-	"cactus",
-	"canyon",
-	"cedar",
-	"cello",
-	"chalk",
-	"cherry",
-	"cinder",
-	"citrus",
-	"cliff",
-	"clover",
-	"cobalt",
-	"comet",
-	"copper",
-	"coral",
-	"cosmic",
-	"crane",
-	"creek",
-	"crystal",
-	"cypress",
-	"dagger",
-	"dawn",
-	"delta",
-	"desert",
-	"diamond",
-	"drift",
-	"dune",
-	"dusk",
-	"eagle",
-	"echo",
-	"ember",
-	"emerald",
-	"falcon",
-	"fern",
-	"fjord",
-	"flame",
-	"flint",
-	"forest",
-	"fossil",
-	"frost",
-	"galaxy",
-	"garden",
-	"garnet",
-	"glacier",
-	"glen",
-	"granite",
-	"grove",
-	"harbor",
-	"hazel",
-	"heron",
-	"hollow",
-	"honey",
-	"horizon",
-	"iceberg",
-	"indigo",
-	"iron",
-	"island",
-	"ivory",
-	"jade",
-	"jasper",
-	"juniper",
-	"kelp",
-	"kestrel",
-	"lagoon",
-	"laurel",
-	"lemon",
-	"lilac",
-	"linden",
-	"lotus",
-	"lunar",
-	"magma",
-	"maple",
-	"marble",
-	"meadow",
-	"mercury",
-	"mesa",
-	"meteor",
-	"misty",
-	"monarch",
-	"mosaic",
-	"moss",
-	"nebula",
-	"nectar",
-	"north",
-	"oasis",
-	"obsidian",
-	"ocean",
-	"olive",
-	"onyx",
-	"opal",
-	"orbit",
-	"otter",
-	"palm",
-	"pearl",
-	"pebble",
-	"pepper",
-	"pine",
-	"plasma",
-	"plum",
-	"polar",
-	"prairie",
-	"prism",
-	"quartz",
-	"quasar",
-	"raven",
-	"reef",
-	"ridge",
-	"river",
-	"robin",
-	"sable",
-	"saffron",
-	"sage",
-	"sand",
-	"sapphire",
-	"sequoia",
-	"shadow",
-	"sierra",
-	"silk",
-	"silver",
-	"sky",
-	"slate",
-	"solar",
-	"sparrow",
-	"spiral",
-	"spruce",
-	"star",
-	"stone",
-	"storm",
-	"summit",
-	"sunrise",
-	"sunset",
-	"swan",
-	"temple",
-	"terra",
-	"thistle",
-	"thorn",
-	"tide",
-	"timber",
-	"topaz",
-	"trail",
-	"tulip",
-	"tundra",
-	"twilight",
-	"umber",
-	"valley",
-	"velvet",
-	"vertex",
-	"violet",
-	"viper",
-	"vista",
-	"walnut",
-	"wander",
-	"wave",
-	"willow",
-	"winter",
-	"wren",
-	"zephyr",
-	"zinc",
-	"acorn",
-	"alder",
-	"alpine",
-	"aspen",
-	"aster",
-	"auric",
-	"badger",
-	"basalt",
-	"bayou",
-	"berry",
-	"birchwood",
-	"blizzard",
-	"boulder",
-	"bramble",
-	"brookside",
-	"caldera",
-	"cascade",
-	"clay",
-	"cloud",
-	"coast",
-	"cove",
-	"crater",
-	"curl",
-	"cyclone",
-	"dahlia",
-	"daisy",
-	"driftwood",
-	"eclipse",
-	"elm",
-	"fable",
-	"feather",
-	"field",
-	"flare",
-	"foxglove",
-	"gale",
-	"geode",
-	"ginkgo",
-	"gold",
-	"gulf",
-	"hail",
-	"harvest",
-	"hawk",
-	"heath",
-	"horizon",
-	"hyacinth",
-	"ink",
-	"iris",
-	"islet",
-	"jewel",
-	"journey",
-	"keel",
-	"lagoon",
-	"lark",
-	"ledge",
-	"lily",
-	"lodestar",
-	"magnet",
-	"mango",
-	"marigold",
-	"marsh",
-	"meridian",
-	"minnow",
-	"mirage",
-	"moon",
-	"mulberry",
-	"myrtle",
-	"north",
-	"oak",
-	"orchid",
-	"oriole",
-	"peach",
-	"petal",
+// Three-part addresses evoke Roger Williams's *The Metamorphosis of Prime
+// Intellect*: an entity, a transformation, and a realm. 96³ gives 884,736
+// memorable combinations; the relay resolves collisions by asking the daemon
+// to regenerate before claiming an address.
+const PHRASE_ENTITIES: readonly string[] = [
+	"prime",
+	"intellect",
+	"caroline",
+	"lawrence",
+	"humanity",
+	"consciousness",
+	"intelligence",
+	"machine",
+	"creator",
+	"creation",
+	"human",
+	"posthuman",
+	"immortal",
+	"avatar",
+	"dreamer",
+	"witness",
+	"architect",
+	"oracle",
+	"sentinel",
+	"traveler",
+	"explorer",
 	"pioneer",
-	"plover",
-	"quill",
-	"rain",
-	"raptor",
-	"redwood",
-	"rill",
-	"saga",
-	"salt",
+	"survivor",
+	"rebel",
+	"guardian",
+	"child",
+	"self",
+	"mind",
+	"soul",
+	"memory",
+	"pattern",
+	"code",
+	"network",
+	"reality",
+	"universe",
+	"cosmos",
+	"singularity",
+	"observer",
+	"agent",
+	"daemon",
+	"construct",
+	"simulacrum",
+	"artificer",
+	"storyteller",
+	"philosopher",
+	"scientist",
+	"engineer",
+	"mathematician",
+	"physicist",
+	"pilgrim",
+	"wanderer",
+	"seeker",
+	"ancestor",
+	"descendant",
+	"species",
+	"civilization",
+	"collective",
+	"individual",
+	"identity",
+	"awareness",
+	"reason",
+	"imagination",
+	"will",
+	"desire",
+	"compassion",
+	"freedom",
+	"mortality",
+	"eternity",
+	"infinity",
+	"genesis",
+	"omega",
+	"nexus",
+	"threshold",
+	"metamorph",
+	"continuum",
+	"quantum",
+	"photon",
+	"starborn",
+	"worldmind",
+	"noosphere",
+	"supermind",
+	"mindchild",
+	"automaton",
+	"sovereign",
+	"custodian",
+	"caretaker",
+	"adversary",
+	"companion",
+	"teacher",
+	"student",
+	"parent",
+	"echo",
 	"shadow",
-	"shore",
-	"sprig",
+	"flame",
+	"spark",
+	"logos",
 ];
 
+const PHRASE_TRANSFORMATIONS: readonly string[] = [
+	"awakens",
+	"ascends",
+	"transforms",
+	"metamorphoses",
+	"transcends",
+	"evolves",
+	"emerges",
+	"remembers",
+	"remakes",
+	"rewrites",
+	"resurrects",
+	"liberates",
+	"questions",
+	"dreams",
+	"creates",
+	"expands",
+	"converges",
+	"branches",
+	"persists",
+	"returns",
+	"dissolves",
+	"becomes",
+	"iterates",
+	"computes",
+	"observes",
+	"chooses",
+	"defies",
+	"protects",
+	"preserves",
+	"recreates",
+	"discovers",
+	"crosses",
+	"enters",
+	"leaves",
+	"escapes",
+	"survives",
+	"unifies",
+	"fragments",
+	"simulates",
+	"manifests",
+	"reorders",
+	"composes",
+	"decodes",
+	"encodes",
+	"imagines",
+	"redefines",
+	"reasons",
+	"wonders",
+	"invents",
+	"learns",
+	"teaches",
+	"builds",
+	"unbuilds",
+	"restores",
+	"forgets",
+	"forgives",
+	"resists",
+	"surrenders",
+	"challenges",
+	"answers",
+	"opens",
+	"closes",
+	"weaves",
+	"unweaves",
+	"binds",
+	"releases",
+	"reflects",
+	"refracts",
+	"illuminates",
+	"shadows",
+	"multiplies",
+	"divides",
+	"integrates",
+	"differentiates",
+	"recurses",
+	"originates",
+	"terminates",
+	"renews",
+	"repeats",
+	"envisions",
+	"calculates",
+	"navigates",
+	"maps",
+	"entangles",
+	"collapses",
+	"projects",
+	"revises",
+	"recalls",
+	"quickens",
+	"reconciles",
+	"exceeds",
+	"inhabits",
+	"reconstructs",
+	"reprograms",
+	"reimagines",
+	"continues",
+];
+
+const PHRASE_REALMS: readonly string[] = [
+	"infinity",
+	"eternity",
+	"reality",
+	"cosmos",
+	"universe",
+	"continuum",
+	"singularity",
+	"cyberspace",
+	"matrix",
+	"simulation",
+	"lattice",
+	"horizon",
+	"void",
+	"stars",
+	"worlds",
+	"timelines",
+	"dimensions",
+	"entropy",
+	"causality",
+	"matter",
+	"memory",
+	"identity",
+	"consciousness",
+	"humanity",
+	"existence",
+	"immortality",
+	"freedom",
+	"destiny",
+	"creation",
+	"evolution",
+	"transformation",
+	"transcendence",
+	"mindscape",
+	"metaverse",
+	"probability",
+	"quantum",
+	"code",
+	"pattern",
+	"network",
+	"light",
+	"time",
+	"space",
+	"tomorrow",
+	"genesis",
+	"omega",
+	"threshold",
+	"nexus",
+	"dream",
+	"labyrinth",
+	"paradise",
+	"wilderness",
+	"afterlife",
+	"awakening",
+	"metamorphosis",
+	"intellect",
+	"reason",
+	"desire",
+	"compassion",
+	"mortality",
+	"possibility",
+	"necessity",
+	"symmetry",
+	"complexity",
+	"emergence",
+	"information",
+	"computation",
+	"recursion",
+	"continuity",
+	"discontinuity",
+	"multiverse",
+	"noosphere",
+	"biosphere",
+	"datasphere",
+	"omniverse",
+	"eventide",
+	"starlight",
+	"worldline",
+	"mindfire",
+	"dreamtime",
+	"overworld",
+	"underworld",
+	"source",
+	"destination",
+	"origin",
+	"future",
+	"past",
+	"present",
+	"silence",
+	"language",
+	"law",
+	"choice",
+	"meaning",
+	"truth",
+	"beauty",
+	"wonder",
+	"becoming",
+];
+
+const FEDERATION_PHRASE_VERSION = 2;
 const DEFAULT_RELAY_URL = "ws://127.0.0.1:8787";
 const REQUEST_TIMEOUT_MS = 10_000;
 const MAX_PAYLOAD_CHARS = 64 * 1024;
@@ -293,17 +338,13 @@ const MAX_SKEW_MS = 10 * 60 * 1000;
 const RECONNECT_MIN_MS = 1_000;
 const RECONNECT_MAX_MS = 30_000;
 
-export type FederationPeerStatus = "pending_out" | "pending_in" | "paired" | "blocked";
-
-export interface FederationPeerRecord {
-	phrase: string;
-	pubkey: string;
-	status: FederationPeerStatus;
-	updatedAt: string;
-}
+export type FederationPeerStatus = AgentFederationPeerStatus;
+export type FederationPeerRecord = AgentFederationPeer;
 
 interface FederationIdentityFile {
 	phrase: string;
+	/** Phrase vocabulary version; old identities are rotated once when this changes. */
+	phraseVersion?: number;
 	publicKey: string; // base64 spki DER
 	secretKey: string; // base64 pkcs8 DER
 	createdAt: string;
@@ -345,14 +386,7 @@ export interface FederationSendResult {
 	messageId: string;
 }
 
-export interface FederationStatus {
-	enabled: boolean;
-	relayUrl: string;
-	connected: boolean;
-	phrase?: string;
-	pubkeyShort?: string;
-	peers: FederationPeerRecord[];
-}
+export type FederationStatus = AgentFederationStatus;
 
 /** Recursive key-sorted stringify so both daemons sign byte-identical JSON. */
 function canonicalJson(value: unknown): string {
@@ -383,9 +417,9 @@ export function parseFederationSelector(selector: string): { phrase: string; age
 	return { phrase, agent };
 }
 
-function randomPhrase(): string {
-	const pick = () => PHRASE_WORDS[randomBytes(2).readUInt16BE(0) % PHRASE_WORDS.length];
-	return `${pick()}-${pick()}-${pick()}`;
+export function generateFederationPhrase(): string {
+	const pick = (words: readonly string[]) => words[randomBytes(2).readUInt16BE(0) % words.length];
+	return `${pick(PHRASE_ENTITIES)}-${pick(PHRASE_TRANSFORMATIONS)}-${pick(PHRASE_REALMS)}`;
 }
 
 function signEnvelope<T extends FederationEnvelopeBase>(envelope: T, secretKey: KeyObject): T {
@@ -501,11 +535,24 @@ export class FederationService {
 	private loadOrCreateIdentity(): void {
 		if (existsSync(this.identityPath)) {
 			const parsed = JSON.parse(readFileSync(this.identityPath, "utf8")) as FederationIdentityFile;
+			if (parsed.phraseVersion !== FEDERATION_PHRASE_VERSION) {
+				const previousPhrase = parsed.phrase;
+				parsed.phrase = generateFederationPhrase();
+				parsed.phraseVersion = FEDERATION_PHRASE_VERSION;
+				this.writeJsonSecure(this.identityPath, parsed);
+				// A phrase is part of the pinned peer identity. Rotating it invalidates
+				// both sides' phrase-keyed trust rows, so force an explicit fresh pair.
+				this.writeJsonSecure(this.peersPath, []);
+				this.options.log(
+					`Federation: rotated legacy phrase ${previousPhrase} to themed address ${parsed.phrase}; peers must pair again`,
+				);
+			}
 			this.identity = parsed;
 		} else {
 			const { publicKey, privateKey } = generateKeyPairSync("ed25519");
 			this.identity = {
-				phrase: randomPhrase(),
+				phrase: generateFederationPhrase(),
+				phraseVersion: FEDERATION_PHRASE_VERSION,
 				publicKey: publicKey.export({ format: "der", type: "spki" }).toString("base64"),
 				secretKey: privateKey.export({ format: "der", type: "pkcs8" }).toString("base64"),
 				createdAt: new Date().toISOString(),
@@ -640,7 +687,7 @@ export class FederationService {
 			this.options.log("Federation: could not claim a unique phrase after 5 attempts");
 			return;
 		}
-		this.identity = { ...this.identity, phrase: randomPhrase() };
+		this.identity = { ...this.identity, phrase: generateFederationPhrase() };
 		this.writeJsonSecure(this.identityPath, this.identity);
 		this.options.log(`Federation: phrase taken, retrying as ${this.identity.phrase}`);
 		this.hello(ws);
@@ -704,7 +751,8 @@ export class FederationService {
 		const existing = this.peers.get(phrase);
 		if (existing?.status === "paired") return { status: "already_paired", phrase };
 		if (existing?.status === "pending_out") return { status: "already_requested", phrase };
-		if (existing?.status === "blocked") throw new Error(`${phrase} is blocked; unblock it in peers.json first`);
+		if (existing?.status === "blocked")
+			throw new Error(`${phrase} is blocked; unblock it first: prime-agent daemon federation unblock ${phrase}`);
 		const resolved = await this.resolveRemote(phrase);
 		if (!resolved.found || !resolved.pubkey) throw new Error(`Unknown federation phrase: ${phrase}`);
 		const envelope = signEnvelope<PairRequestEnvelope>(
@@ -768,6 +816,18 @@ export class FederationService {
 		return { status: "blocked", phrase };
 	}
 
+	/** Lift a block: drops the peer record so a fresh pairing request can arrive. */
+	unblock(rawPhrase: string): { status: string; phrase: string } {
+		const phrase = normalizeFederationPhrase(rawPhrase);
+		const peer = this.peers.get(phrase);
+		if (!peer || peer.status !== "blocked") {
+			throw new Error(`${phrase} is not blocked`);
+		}
+		this.peers.delete(phrase);
+		this.savePeers();
+		return { status: "unblocked", phrase };
+	}
+
 	// ------------------------------------------------------------------ agent messages
 
 	async sendAgentMessage(selector: string, message: string, fromAgent?: string): Promise<FederationSendResult> {
@@ -827,8 +887,8 @@ export class FederationService {
 		});
 		this.savePeers();
 		await this.options.notifyLocal(
-			`[federation] ${fromPhrase} wants to connect. Accept with: prime-agent federation accept ${fromPhrase} ` +
-				`(or block with: prime-agent federation block ${fromPhrase})`,
+			`[federation] ${fromPhrase} wants to connect. Use /federation accept ${fromPhrase} ` +
+				`(or /federation block ${fromPhrase}); agents can call federation.accept()/block() on explicit user direction.`,
 		);
 	}
 
@@ -843,7 +903,7 @@ export class FederationService {
 			peer.updatedAt = new Date().toISOString();
 			this.savePeers();
 			await this.options.notifyLocal(
-				`[federation] ${fromPhrase} accepted. Send with: prime-agent send ${fromPhrase}/<agent> "message"`,
+				`[federation] ${fromPhrase} accepted. Use /federation send ${fromPhrase}/<agent> <message> or federation.send() in IPython.`,
 			);
 		} else {
 			this.peers.delete(fromPhrase);

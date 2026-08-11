@@ -9,6 +9,7 @@ import { getProcessStartId, SESSION_LEASE_OWNER_ID_ENV, SESSION_LEASES_ENABLED_E
 import { defaultDaemonSocketDir, defaultDaemonSocketPath } from "../modes/daemon/daemon-socket.js";
 import {
 	DAEMON_WORKER_ACTIVE_SESSION_ID_ENV,
+	DAEMON_WORKER_FEDERATION_ENABLED_ENV,
 	DAEMON_WORKER_RECOVERY_JOURNAL_ENV,
 	DAEMON_WORKER_ROLE_ENV,
 	DAEMON_WORKER_SUPERVISOR_SOCKET_ENV,
@@ -519,6 +520,7 @@ function coordinatorEnvironment(agentDir: string): NodeJS.ProcessEnv {
 	environment[ENV_AGENT_DIR] = agentDir;
 	delete environment[SELF_UPDATE_INTERACTIVE_CHILD_ENV];
 	delete environment[DAEMON_WORKER_ROLE_ENV];
+	delete environment[DAEMON_WORKER_FEDERATION_ENABLED_ENV];
 	delete environment[DAEMON_WORKER_TOKEN_ENV];
 	delete environment[DAEMON_WORKER_ACTIVE_SESSION_ID_ENV];
 	delete environment[DAEMON_WORKER_RECOVERY_JOURNAL_ENV];

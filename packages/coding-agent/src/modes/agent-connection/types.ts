@@ -1,5 +1,11 @@
 import type { AgentEvent, AgentMessage, ThinkingLevel } from "@earendil-works/pi-agent-core";
 import type { Api, ImageContent, Model, ServiceTier, TextContent, Transport, Usage } from "@earendil-works/pi-ai";
+import type {
+	AgentFederationMutationResult,
+	AgentFederationPeer,
+	AgentFederationPeerStatus,
+	AgentFederationStatus,
+} from "../../core/agent-federation.js";
 import type { AgentSessionMessageReceipt, AgentSessionMessageSafetyStatus } from "../../core/agent-messages.js";
 import type { AuthSourceToken } from "../../core/auth-storage.js";
 import type { AgentAutonomousStatus } from "../../core/autonomous.js";
@@ -108,6 +114,11 @@ export interface AgentConnectionAgentStatus {
 	taskState?: "needs_input" | "completed";
 	basedOnMessageCount: number;
 }
+
+export type AgentConnectionFederationPeerStatus = AgentFederationPeerStatus;
+export type AgentConnectionFederationPeer = AgentFederationPeer;
+export type AgentConnectionFederationStatus = AgentFederationStatus;
+export type AgentConnectionFederationMutationResult = AgentFederationMutationResult;
 
 /**
  * Saved-session registry row for the current local TUI migration.
@@ -677,6 +688,13 @@ export interface AgentConnection {
 		deliveryMode?: AgentHeartbeatDeliveryMode,
 	): Promise<AgentCronJob>;
 	updateHeartbeat(action: AgentHeartbeatUpdateAction): Promise<AgentCronJob | undefined>;
+	getFederationStatus(): Promise<AgentConnectionFederationStatus>;
+	listFederationPeers(): Promise<AgentConnectionFederationPeer[]>;
+	pairFederationPeer(phrase: string): Promise<AgentConnectionFederationMutationResult>;
+	acceptFederationPeer(phrase: string): Promise<AgentConnectionFederationMutationResult>;
+	blockFederationPeer(phrase: string): Promise<AgentConnectionFederationMutationResult>;
+	unblockFederationPeer(phrase: string): Promise<AgentConnectionFederationMutationResult>;
+	sendFederationMessage(target: string, message: string): Promise<AgentSessionMessageReceipt>;
 	sendAgentMessage(targetActiveSessionId: string, message: string): Promise<AgentSessionMessageReceipt>;
 	getAgentMessageStatus(): Promise<AgentSessionMessageSafetyStatus>;
 	pauseAgentMessages(): Promise<AgentSessionMessageSafetyStatus>;

@@ -30,6 +30,15 @@ describe("built-in slash commands", () => {
 		});
 	});
 
+	test("exposes native federation syntax guidance", () => {
+		expect(BUILTIN_SLASH_COMMANDS.find((command) => command.name === "federation")).toMatchObject({
+			description: "Manage cross-machine swarm peers and messages",
+			argumentHint:
+				"[status|peers|pair <phrase>|accept <phrase>|block <phrase>|unblock <phrase>|send <phrase[/agent]> <message>]",
+			takesArgument: true,
+		});
+	});
+
 	test("exposes heartbeat syntax guidance", () => {
 		expect(BUILTIN_SLASH_COMMANDS.find((command) => command.name === "heartbeat")).toMatchObject({
 			description:

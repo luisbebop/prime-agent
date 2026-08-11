@@ -152,6 +152,7 @@ describe("buildRlmPrompt", () => {
 		expect(withoutCapabilities).not.toContain("agent_message.send");
 		expect(withoutCapabilities).not.toContain("agent_message.list_agents");
 		expect(withoutCapabilities).not.toContain("agent_observe");
+		expect(withoutCapabilities).not.toContain("Cross-machine swarm traffic");
 
 		const systemPromptWithoutCapabilities = buildSystemPrompt({
 			selectedTools: ["ipython"],
@@ -165,7 +166,7 @@ describe("buildRlmPrompt", () => {
 		const withCapabilities = buildRlmPrompt({
 			cwd: "/repo",
 			messagesPath: "/repo/session.jsonl",
-			installedSkills: ["agent_message", "agent_observe"],
+			installedSkills: ["agent_message", "agent_observe", "federation"],
 			activeTools: ["ipython"],
 			allowRecursion: true,
 			depth: 1,
@@ -174,6 +175,9 @@ describe("buildRlmPrompt", () => {
 		expect(withCapabilities).toContain("agent_message.list_agents");
 		expect(withCapabilities).toContain("agent_observe");
 		expect(withCapabilities).toContain("restricted to your parent, siblings, and direct children");
+		expect(withCapabilities).toContain("Cross-machine swarm traffic");
+		expect(withCapabilities).toContain("federation.send(target, message)");
+		expect(withCapabilities).toContain("explicit user direction");
 	});
 
 	test("does not prescribe kernel-only child replies without ipython", () => {

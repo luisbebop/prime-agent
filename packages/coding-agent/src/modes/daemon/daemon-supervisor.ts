@@ -71,6 +71,7 @@ import {
 	type DaemonCommand,
 	type DaemonOutbound,
 	type DaemonResponse,
+	type DaemonServerCapability,
 	type DaemonUpdateRestartManifest,
 	failure,
 	isDaemonCommandEnvelope,
@@ -106,6 +107,7 @@ import {
 import { DaemonWorkerClient } from "./daemon-worker-client.js";
 import {
 	DAEMON_WORKER_ACTIVE_SESSION_ID_ENV,
+	DAEMON_WORKER_FEDERATION_ENABLED_ENV,
 	DAEMON_WORKER_RECOVERY_JOURNAL_ENV,
 	DAEMON_WORKER_ROLE_ENV,
 	DAEMON_WORKER_STARTUP_GATE_COMMIT,
@@ -1053,7 +1055,7 @@ export class DaemonSupervisor {
 						supervisorProcessStartId: this.ownership?.record.processStartId,
 						supervisorSocketPath: this.ownership?.record.socketPath,
 						clientId: client.id,
-						serverCapabilities: DAEMON_DEFAULT_SERVER_CAPABILITIES,
+						serverCapabilities: this.serverCapabilities(),
 					});
 				}
 			},
@@ -1800,22 +1802,20 @@ export class DaemonSupervisor {
 				}
 				break;
 			case "federation":
-				return this.handleFederationCommand(command);
+				return this.handleFederationCommand(client, command);
 		}
 
 		if (command.type === "send_message") {
 			// Federation targets ("peer-phrase/agent", or a bare peer phrase)
 			// route to the paired remote daemon instead of a local worker.
 			if (this.federation?.isFederationTarget(command.targetActiveSessionId)) {
+				const fromAgent = command.fromActiveSessionId
+					? (await this.findWorkerForClient(client, command.fromActiveSessionId)).summary.sessionName
+					: undefined;
 				return success(
 					command.id,
 					command.type,
-					await this.sendFederationAgentMessage(
-						client,
-						command.targetActiveSessionId,
-						command.message,
-						command.fromActiveSessionId,
-					),
+					await this.sendFederationAgentMessage(command.targetActiveSessionId, command.message, fromAgent),
 				);
 			}
 			// agentOrigin without fromActiveSessionId is trusted only at the direct socket-client boundary.
@@ -1950,6 +1950,12 @@ export class DaemonSupervisor {
 		}
 	}
 
+	private serverCapabilities(): readonly DaemonServerCapability[] {
+		return this.federation
+			? [...DAEMON_DEFAULT_SERVER_CAPABILITIES, "federation"]
+			: DAEMON_DEFAULT_SERVER_CAPABILITIES.filter((c) => c !== "federation");
+	}
+
 	private requireFederation(): FederationService {
 		if (!this.federation) {
 			throw new Error(
@@ -1960,6 +1966,7 @@ export class DaemonSupervisor {
 	}
 
 	private async handleFederationCommand(
+		client: DaemonSocketClient,
 		command: Extract<DaemonCommand, { type: "federation" }>,
 	): Promise<DaemonResponse> {
 		const federation = this.requireFederation();
@@ -1979,17 +1986,38 @@ export class DaemonSupervisor {
 				return success(command.id, command.type, await federation.accept(operand()));
 			case "block":
 				return success(command.id, command.type, federation.block(operand()));
+			case "unblock":
+				return success(command.id, command.type, federation.unblock(operand()));
 			case "send": {
 				if (!command.target?.trim() || !command.message) {
 					throw new Error("federation send requires a target and a message");
 				}
+				const fromAgent = await this.resolveFederationSourceAgent(client, command);
 				return success(
 					command.id,
 					command.type,
-					await this.sendFederationAgentMessage(undefined, command.target.trim(), command.message),
+					await this.sendFederationAgentMessage(command.target.trim(), command.message, fromAgent),
 				);
 			}
 		}
+	}
+
+	private async resolveFederationSourceAgent(
+		client: DaemonSocketClient,
+		command: Extract<DaemonCommand, { type: "federation" }>,
+	): Promise<string | undefined> {
+		const sourceId = command.fromActiveSessionId;
+		const workerToken = command.workerToken;
+		if (!sourceId && !workerToken) return undefined;
+		if (!sourceId) {
+			throw new Error("federation worker source requires fromActiveSessionId");
+		}
+		if (!workerToken) {
+			const source = await this.findWorkerForClient(client, sourceId);
+			return source.summary.sessionName;
+		}
+		const source = await this.findWorker(sourceId, (worker) => worker.descriptor.authenticationToken === workerToken);
+		return source.summary.sessionName;
 	}
 
 	/**
@@ -1998,17 +2026,11 @@ export class DaemonSupervisor {
 	 * CLI and in-agent skill render it like a local send.
 	 */
 	private async sendFederationAgentMessage(
-		client: DaemonSocketClient | undefined,
 		selector: string,
 		message: string,
-		fromActiveSessionId?: string,
+		fromAgent?: string,
 	): Promise<Record<string, unknown>> {
 		const federation = this.requireFederation();
-		let fromAgent: string | undefined;
-		if (fromActiveSessionId && client) {
-			const source = await this.findWorkerForClient(client, fromActiveSessionId);
-			fromAgent = source.summary.sessionName;
-		}
 		const result = await federation.sendAgentMessage(selector, message, fromAgent);
 		const at = new Date().toISOString();
 		return {
@@ -2016,7 +2038,7 @@ export class DaemonSupervisor {
 			source: "agent_message",
 			message,
 			from: { sessionName: fromAgent ?? federation.phrase },
-			target: { activeSessionId: result.to, sessionName: result.to },
+			target: { activeSessionId: result.to, sessionId: result.to, sessionName: result.to },
 			deliveryStatus: result.deliveryStatus,
 			...(result.deliveryStatus === "delivered" ? { deliveredAt: at } : { queuedAt: at }),
 			deliveryMode: "steer",
@@ -2323,6 +2345,7 @@ export class DaemonSupervisor {
 				...process.env,
 				...launchEnv,
 				[DAEMON_WORKER_ROLE_ENV]: "1",
+				...(this.federation ? { [DAEMON_WORKER_FEDERATION_ENABLED_ENV]: "1" } : {}),
 				[DAEMON_WORKER_TOKEN_ENV]: token,
 				[DAEMON_WORKER_ACTIVE_SESSION_ID_ENV]: rootActiveSessionId,
 				[DAEMON_WORKER_SUPERVISOR_SOCKET_ENV]: this.socketPath,
@@ -5306,6 +5329,7 @@ export class DaemonSupervisor {
 			const environment = createCliSubprocessEnv();
 			delete environment[DAEMON_CATALOG_ROLE_ENV];
 			delete environment[DAEMON_WORKER_ROLE_ENV];
+			delete environment[DAEMON_WORKER_FEDERATION_ENABLED_ENV];
 			delete environment[DAEMON_WORKER_TOKEN_ENV];
 			delete environment[DAEMON_WORKER_ACTIVE_SESSION_ID_ENV];
 			delete environment[DAEMON_WORKER_SUPERVISOR_SOCKET_ENV];

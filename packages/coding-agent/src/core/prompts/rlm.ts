@@ -62,6 +62,7 @@ export function buildRlmPrompt(options: RlmPromptOptions): string {
 	const installedSkills = options.installedSkills ?? [];
 	const hasAgentMessage = installedSkills.includes("agent_message");
 	const hasAgentObserve = installedSkills.includes("agent_observe");
+	const hasFederation = installedSkills.includes("federation");
 	const allowRecursion = options.allowRecursion ?? true;
 	const depth = options.depth ?? 0;
 	const activeTools = options.activeTools ?? [];
@@ -114,7 +115,12 @@ export function buildRlmPrompt(options: RlmPromptOptions): string {
 	}
 	if (hasAgentMessage) {
 		parts.push(
-			"Agent messaging is restricted to your parent, siblings, and direct children; roots are siblings, and deeper communication relays through the intermediate child.",
+			"Local `agent_message` messaging is restricted to your parent, siblings, and direct children; roots are siblings, and deeper communication relays through the intermediate child.",
+		);
+	}
+	if (hasFederation) {
+		parts.push(
+			"Cross-machine swarm traffic uses the pre-imported `federation` module: a bare three-word phrase targets a remote root and `phrase/agent` targets one remote session. Use `await federation.send(target, message)` rather than bash or local `agent_message`. Pair, accept, block, and unblock mutate daemon-wide trust; perform them only on explicit user direction. Sender identity is host-derived and cannot be spoofed.",
 		);
 	}
 	if (hasAgentObserve) {

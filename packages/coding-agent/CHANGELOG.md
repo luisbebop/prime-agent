@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Added native `/federation` TUI commands, an agent-callable Python federation skill, Prime-Intellect-themed three-word addresses, and the swarm address in the global agents view.
+- Added capability gating for the federation command so clients check the `federation` server capability before sending it, preventing mixed-version errors.
+- Added a `federation unblock <phrase>` action that lifts a block by dropping the peer record, so a blocked peer can pair again after a fresh pairing request (daemon schema revision 18).
 - Added `app.messages.expand` (`ctrl+p`) to collapse or expand agent-to-agent messages separately from `ctrl+o` tool output.
 - Added a `ctrl+t` expand hint to collapsed thinking blocks, matching the tool output hint.
 - Changed expand/collapse hints to a consistent bracketed `(Ctrl+O to expand)` style across tool, message, summary, and error rows.

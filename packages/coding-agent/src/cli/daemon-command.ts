@@ -912,7 +912,7 @@ async function runFederation(client: DaemonClient, args: string[], json: boolean
 	const action = args[0] ?? "status";
 	let command:
 		| { type: "federation"; action: "status" | "peers" }
-		| { type: "federation"; action: "pair" | "accept" | "block"; phrase: string }
+		| { type: "federation"; action: "pair" | "accept" | "block" | "unblock"; phrase: string }
 		| { type: "federation"; action: "send"; target: string; message: string };
 	switch (action) {
 		case "status":
@@ -921,7 +921,8 @@ async function runFederation(client: DaemonClient, args: string[], json: boolean
 			break;
 		case "pair":
 		case "accept":
-		case "block": {
+		case "block":
+		case "unblock": {
 			const phrase = args[1];
 			if (!phrase) throw new Error(`Usage: federation ${action} <phrase>`);
 			command = { type: "federation", action, phrase };
@@ -935,7 +936,9 @@ async function runFederation(client: DaemonClient, args: string[], json: boolean
 			break;
 		}
 		default:
-			throw new Error(`Unknown federation action: ${action}. Use status | peers | pair | accept | block | send`);
+			throw new Error(
+				`Unknown federation action: ${action}. Use status | peers | pair | accept | block | unblock | send`,
+			);
 	}
 	const data = requireSuccess(await client.request(command, 30_000));
 	if (json) {
