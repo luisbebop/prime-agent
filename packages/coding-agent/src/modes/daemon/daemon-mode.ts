@@ -3944,6 +3944,7 @@ export class AgentDaemon {
 					clientId: client.id,
 					senderKey: this.createCliAgentMessageSenderKey(),
 					origin: command.agentOrigin === true ? "agent" : "cli",
+					...(command.federationSenderName ? { sender: { sessionName: command.federationSenderName } } : {}),
 				});
 				return success(command.id, "send_message", receipt);
 			}

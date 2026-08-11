@@ -36,6 +36,7 @@ const DAEMON_CLIENT_COMMANDS = new Set([
 	"rename",
 	"prompt",
 	"send",
+	"federation",
 	"agent-messages",
 	"steer",
 	"follow-up",
@@ -185,6 +186,9 @@ async function runDaemonClientCommand(parsed: ParsedDaemonClientCommand): Promis
 				return;
 			case "send":
 				await runSend(client, parsed.positionals, parsed.json);
+				return;
+			case "federation":
+				await runFederation(client, parsed.positionals, parsed.json);
 				return;
 			case "agent-messages":
 				await runAgentMessages(client, parsed.positionals, parsed.json);
@@ -891,6 +895,82 @@ function requireNoExtraArgs(args: string[], usage: string): void {
 	if (args.length > 1) {
 		throw new Error(`Usage: ${usage}`);
 	}
+}
+
+async function runFederation(client: DaemonClient, args: string[], json: boolean): Promise<void> {
+	const action = args[0] ?? "status";
+	let command:
+		| { type: "federation"; action: "status" | "peers" }
+		| { type: "federation"; action: "pair" | "accept" | "block"; phrase: string }
+		| { type: "federation"; action: "send"; target: string; message: string };
+	switch (action) {
+		case "status":
+		case "peers":
+			command = { type: "federation", action };
+			break;
+		case "pair":
+		case "accept":
+		case "block": {
+			const phrase = args[1];
+			if (!phrase) throw new Error(`Usage: federation ${action} <phrase>`);
+			command = { type: "federation", action, phrase };
+			break;
+		}
+		case "send": {
+			const target = args[1];
+			const message = args.slice(2).join(" ");
+			if (!target || !message) throw new Error("Usage: federation send <phrase[/agent]> <message>");
+			command = { type: "federation", action, target, message };
+			break;
+		}
+		default:
+			throw new Error(`Unknown federation action: ${action}. Use status | peers | pair | accept | block | send`);
+	}
+	const data = requireSuccess(await client.request(command, 30_000));
+	if (json) {
+		printJson(data);
+		return;
+	}
+	if (action === "status") {
+		const status = data as {
+			relayUrl: string;
+			connected: boolean;
+			phrase?: string;
+			pubkeyShort?: string;
+			peers: { phrase: string; status: string }[];
+		};
+		console.log(chalk.bold("Federation"));
+		console.log(
+			`  relay:  ${status.relayUrl} (${status.connected ? chalk.green("connected") : chalk.red("disconnected")})`,
+		);
+		console.log(`  phrase: ${chalk.cyan(status.phrase ?? "unknown")}  ${chalk.dim("<- share this address")}`);
+		if (status.pubkeyShort) console.log(`  key:    ${status.pubkeyShort}...`);
+		const counts = new Map<string, number>();
+		for (const peer of status.peers) counts.set(peer.status, (counts.get(peer.status) ?? 0) + 1);
+		console.log(
+			`  peers:  ${status.peers.length}${status.peers.length ? ` (${[...counts].map(([k, v]) => `${v} ${k}`).join(", ")})` : ""}`,
+		);
+		return;
+	}
+	if (action === "peers") {
+		const { peers } = data as { peers: { phrase: string; status: string; updatedAt: string }[] };
+		if (peers.length === 0) {
+			console.log("No federation peers yet. Pair with: prime-agent federation pair <phrase>");
+			return;
+		}
+		for (const peer of peers) {
+			console.log(`${peer.phrase.padEnd(32)} ${peer.status.padEnd(12)} ${peer.updatedAt}`);
+		}
+		return;
+	}
+	if (action === "send") {
+		const receipt = data as { deliveryStatus?: string; target?: { sessionName?: string } };
+		const to = receipt.target?.sessionName ?? "peer";
+		console.log(receipt.deliveryStatus === "queued" ? `Queued for ${to}` : `Sent to ${to}`);
+		return;
+	}
+	const result = data as { status?: string; phrase?: string };
+	console.log(`${result.status ?? "ok"}${result.phrase ? `: ${result.phrase}` : ""}`);
 }
 
 async function runSend(client: DaemonClient, args: string[], json: boolean): Promise<void> {

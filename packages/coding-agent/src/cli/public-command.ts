@@ -99,6 +99,8 @@ async function runPublicCommand(args: string[]): Promise<PublicCommandResult> {
 			return runInternalAgentCommand("rename", args.slice(1));
 		case "send":
 			return runInternalAgentCommand("send", args.slice(1));
+		case "federation":
+			return runInternalAgentCommand("federation", args.slice(1));
 		case "schedule":
 			return runNestedAgentCommand("schedule", "cron", args.slice(1));
 		case "status":

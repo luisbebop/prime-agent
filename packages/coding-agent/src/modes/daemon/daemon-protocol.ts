@@ -473,6 +473,16 @@ export type DaemonCommand =
 			/** Internal worker-origin marker; public clients remain unrestricted. */
 			agentOrigin?: boolean;
 			deliveryMode?: AgentSessionMessageDeliveryMode;
+			/** Display name for messages injected by the federation layer (e.g. "cosmic-star-spiral/researcher"). */
+			federationSenderName?: string;
+	  }
+	| {
+			id?: string;
+			type: "federation";
+			action: "status" | "peers" | "pair" | "accept" | "block" | "send";
+			phrase?: string;
+			target?: string;
+			message?: string;
 	  }
 	| { id?: string; type: "agent_messages_status"; activeSessionId?: string }
 	| { id?: string; type: "agent_messages_pause"; activeSessionId?: string }
@@ -672,6 +682,7 @@ export const DAEMON_COMMAND_COMPATIBILITY = {
 	append_custom_message: LEGACY_DAEMON_COMMAND,
 	resume_queue: SESSION_INPUT_ADMISSION_COMMAND,
 	send_message: LEGACY_DAEMON_COMMAND,
+	federation: LEGACY_DAEMON_COMMAND,
 	agent_messages_status: LEGACY_DAEMON_COMMAND,
 	agent_messages_pause: LEGACY_DAEMON_COMMAND,
 	agent_messages_resume: LEGACY_DAEMON_COMMAND,

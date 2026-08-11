@@ -42,6 +42,18 @@ export const COMMAND_SPECS: readonly CommandSpec[] = [
 		summary: "Rename an agent",
 	},
 	{
+		path: ["federation"],
+		usage: "federation <status|peers|pair|accept|block|send> [args]",
+		summary: "Manage cross-daemon federation peers",
+		description: "Pair with other Prime Agent daemons by 3-word phrase and message their agents.",
+		examples: [
+			"federation status",
+			"federation pair amber-forest-comet",
+			"federation accept cosmic-star-spiral",
+			'send amber-forest-comet/researcher "Review the latest diff"',
+		],
+	},
+	{
 		path: ["send"],
 		usage: "send [--from <agent>] <agent> <message>",
 		summary: "Send a message to an agent",

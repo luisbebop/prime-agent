@@ -51,7 +51,9 @@ import { createActiveSessionId, type DaemonSocketClient } from "./active-session
 import { CommandRecoveryJournal, createCommandIdempotencyKey } from "./command-recovery-journal.js";
 import { CompactAssistantStreamReconstructor, isCompactAssistantDelta } from "./compact-session-stream.js";
 import { DAEMON_CATALOG_ROLE_ENV, DaemonCatalogClient } from "./daemon-catalog-process.js";
+import { DaemonClient } from "./daemon-client.js";
 import { deserializeDaemonError, serializeDaemonError } from "./daemon-errors.js";
+import { FederationService } from "./daemon-federation.js";
 import {
 	collectDaemonClientEnv,
 	createDaemonEventMeta,
@@ -174,6 +176,7 @@ const DAEMON_COMMAND_TYPES: ReadonlySet<string> = new Set([
 	"append_custom_message",
 	"resume_queue",
 	"send_message",
+	"federation",
 	"agent_messages_status",
 	"agent_messages_pause",
 	"agent_messages_resume",
@@ -616,6 +619,7 @@ export class DaemonSupervisor {
 	private idleEvictionTimer?: ReturnType<typeof setTimeout>;
 	private idleEvictionSweep?: Promise<void>;
 	private idleEvictionFence?: Promise<void>;
+	private federation?: FederationService;
 
 	constructor(
 		private readonly socketPath: string,
@@ -710,6 +714,18 @@ export class DaemonSupervisor {
 			}
 			this.scheduleIdleEvictionSweep();
 			await this.ownership.updatePhase("owner");
+			const federationRelayUrl = FederationService.relayUrlFromEnv();
+			if (federationRelayUrl) {
+				this.federation = new FederationService({
+					agentDir,
+					socketPath: this.socketPath,
+					relayUrl: federationRelayUrl,
+					log: (message) => this.log(message),
+					deliverLocal: (target) => this.deliverFederationMessage(target),
+					notifyLocal: (text) => this.notifyFederationLocal(text),
+				});
+				await this.federation.start().catch((error) => this.log(`Federation failed to start: ${String(error)}`));
+			}
 			this.log(`Prime Agent daemon supervisor ${this.generation} listening on ${this.socketPath}`);
 			this.markReady();
 		} catch (error) {
@@ -1783,9 +1799,25 @@ export class DaemonSupervisor {
 					return success(command.id, command.type, result);
 				}
 				break;
+			case "federation":
+				return this.handleFederationCommand(command);
 		}
 
 		if (command.type === "send_message") {
+			// Federation targets ("peer-phrase/agent") route to the paired remote
+			// daemon instead of a local worker.
+			if (command.targetActiveSessionId.includes("/")) {
+				return success(
+					command.id,
+					command.type,
+					await this.sendFederationAgentMessage(
+						client,
+						command.targetActiveSessionId,
+						command.message,
+						command.fromActiveSessionId,
+					),
+				);
+			}
 			// agentOrigin without fromActiveSessionId is trusted only at the direct socket-client boundary.
 			const source = command.fromActiveSessionId
 				? await this.findWorkerForClient(client, command.fromActiveSessionId)
@@ -1915,6 +1947,128 @@ export class DaemonSupervisor {
 			return response;
 		} finally {
 			if (admission) this.deletePromptAdmission(admission);
+		}
+	}
+
+	private requireFederation(): FederationService {
+		if (!this.federation) {
+			throw new Error(
+				"Federation is not enabled for this daemon. Restart it with PRIME_AGENT_FEDERATION_RELAY=ws://host:port",
+			);
+		}
+		return this.federation;
+	}
+
+	private async handleFederationCommand(
+		command: Extract<DaemonCommand, { type: "federation" }>,
+	): Promise<DaemonResponse> {
+		const federation = this.requireFederation();
+		const operand = () => {
+			const phrase = command.phrase?.trim();
+			if (!phrase) throw new Error(`federation ${command.action} requires a phrase`);
+			return phrase;
+		};
+		switch (command.action) {
+			case "status":
+				return success(command.id, command.type, federation.status());
+			case "peers":
+				return success(command.id, command.type, { peers: federation.status().peers });
+			case "pair":
+				return success(command.id, command.type, await federation.pair(operand()));
+			case "accept":
+				return success(command.id, command.type, await federation.accept(operand()));
+			case "block":
+				return success(command.id, command.type, federation.block(operand()));
+			case "send": {
+				if (!command.target?.trim() || !command.message) {
+					throw new Error("federation send requires a target and a message");
+				}
+				return success(
+					command.id,
+					command.type,
+					await this.sendFederationAgentMessage(undefined, command.target.trim(), command.message),
+				);
+			}
+		}
+	}
+
+	/**
+	 * Route an outbound agent message to a paired remote daemon. Returns a
+	 * receipt-shaped object compatible with AgentSessionMessageReceipt so the
+	 * CLI and in-agent skill render it like a local send.
+	 */
+	private async sendFederationAgentMessage(
+		client: DaemonSocketClient | undefined,
+		selector: string,
+		message: string,
+		fromActiveSessionId?: string,
+	): Promise<Record<string, unknown>> {
+		const federation = this.requireFederation();
+		let fromAgent: string | undefined;
+		if (fromActiveSessionId && client) {
+			const source = await this.findWorkerForClient(client, fromActiveSessionId);
+			fromAgent = source.summary.sessionName;
+		}
+		const result = await federation.sendAgentMessage(selector, message, fromAgent);
+		const at = new Date().toISOString();
+		return {
+			id: result.messageId,
+			source: "agent_message",
+			message,
+			from: { sessionName: fromAgent ?? federation.phrase },
+			target: { activeSessionId: result.to, sessionName: result.to },
+			deliveryStatus: result.deliveryStatus,
+			...(result.deliveryStatus === "delivered" ? { deliveredAt: at } : { queuedAt: at }),
+			deliveryMode: "steer",
+		};
+	}
+
+	/** Inbound remote agent message: loop back through the local send_message path. */
+	private async deliverFederationMessage(target: {
+		agent?: string;
+		message: string;
+		senderName: string;
+	}): Promise<void> {
+		const selector = target.agent ?? this.firstFederationRootSelector();
+		if (!selector) {
+			throw new Error("No local session is available for federation delivery");
+		}
+		const client = new DaemonClient(this.socketPath);
+		try {
+			await client.connect(1_000);
+			await client.waitForHello(1_000);
+			const response = await client.request(
+				{
+					type: "send_message",
+					targetActiveSessionId: selector,
+					message: target.message,
+					federationSenderName: target.senderName,
+				},
+				30_000,
+			);
+			if (!response.success) {
+				throw deserializeDaemonError(response);
+			}
+		} finally {
+			client.close();
+		}
+	}
+
+	private firstFederationRootSelector(): string | undefined {
+		for (const worker of this.workers.values()) {
+			if (worker.descriptor.rootActiveSessionId) return worker.descriptor.rootActiveSessionId;
+		}
+		return undefined;
+	}
+
+	/** Fan a federation notice out to every local root session, best-effort. */
+	private async notifyFederationLocal(text: string): Promise<void> {
+		for (const worker of this.workers.values()) {
+			const rootId = worker.descriptor.rootActiveSessionId;
+			if (!rootId) continue;
+			await this.deliverFederationMessage({ agent: rootId, message: text, senderName: "federation" }).catch(
+				() => undefined,
+			);
 		}
 	}
 
@@ -4996,6 +5150,7 @@ export class DaemonSupervisor {
 
 	private async cleanupSupervisorResourcesOnce(): Promise<void> {
 		this.shuttingDown = true;
+		this.federation?.stop();
 		this.clearIdleEvictionTimer();
 		await this.idleEvictionSweep?.catch(() => undefined);
 		for (const cleanup of this.signalCleanupHandlers.splice(0)) {
