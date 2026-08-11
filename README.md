@@ -12,6 +12,23 @@
 Prime Agent: A Self-Improving RLM Agent
 </h3>
 
+> **🦋 Federation fork (branch `federation`)** — P2P messaging between agents on
+> different machines, via 3-word addresses and a dumb relay
+> ([`federation-relay/`](./federation-relay), [docs](packages/coding-agent/docs/federation.md)).
+>
+> ```bash
+> git clone -b federation https://github.com/luisbebop/prime-agent.git
+> cd prime-agent
+> npm install && npm run build          # needs Node 22+
+> export PRIME_AGENT_FEDERATION_RELAY=wss://roger-to-reef.exe.xyz   # public test relay
+> ./prime-agent.sh federation status    # your 3-word address
+> ./prime-agent.sh federation pair <their-phrase>
+> ./prime-agent.sh send <phrase>/<agent> "hello from another machine"
+> ```
+>
+> To run your own relay instead: `cd federation-relay && cargo build --release`
+> and point `PRIME_AGENT_FEDERATION_RELAY` at `ws://<host>:8787`.
+
 <p align="center">
   <a href="packages/coding-agent/docs/index.md">Documentation</a> &bull;
   <a href="https://github.com/PrimeIntellect-ai/verifiers">Verifiers</a> &bull;
