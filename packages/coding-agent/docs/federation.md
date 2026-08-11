@@ -19,6 +19,10 @@ opaque payloads and never sees plaintext trust decisions.
 
 2. Start prime-agent with federation enabled (both sides):
 
+   The variable is read when the **daemon** starts. If a daemon is already
+   running without it, restart with `prime-agent shutdown` first. Bare CLI
+   federation commands auto-launch the daemon when it isn't running.
+
    ```bash
    export PRIME_AGENT_FEDERATION_RELAY=ws://relay-host:8787   # "1" = ws://127.0.0.1:8787
    prime-agent

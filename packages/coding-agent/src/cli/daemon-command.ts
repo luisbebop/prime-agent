@@ -15,6 +15,7 @@ import type { SessionSummary } from "../modes/daemon/daemon-session-list.js";
 import { defaultDaemonSocketPath } from "../modes/daemon/daemon-socket.js";
 import { isLocalPath } from "../utils/paths.js";
 import { isValidThinkingLevel } from "./args.js";
+import { ensureInteractiveDaemonRunning } from "./daemon-launch.js";
 import { formatSessionListTable } from "./daemon-list-format.js";
 import { runPs, runReap } from "./daemon-ps.js";
 
@@ -144,6 +145,16 @@ async function runDaemonClientCommand(parsed: ParsedDaemonClientCommand): Promis
 	if (parsed.command === "ps") {
 		await runPsCommand(parsed);
 		return;
+	}
+
+	// Federation commands need a live daemon; bare CLI invocations (unlike the
+	// TUI) don't auto-launch one, so do it here. Same for `send` targets that
+	// route to a federation peer ("phrase/agent").
+	if (
+		parsed.command === "federation" ||
+		(parsed.command === "send" && parsed.positionals.some((arg) => arg.includes("/")))
+	) {
+		await ensureInteractiveDaemonRunning(parsed.socketPath);
 	}
 
 	const client = new DaemonClient(parsed.socketPath);

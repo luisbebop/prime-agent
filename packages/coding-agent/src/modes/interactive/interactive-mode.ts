@@ -480,6 +480,20 @@ export class BrandSplashHeader implements Component {
 	}
 }
 
+/** Federation banner line: this daemon's 3-word swarm address, when federation is enabled. */
+function getFederationSplashMetadata(): readonly BrandSplashMetadataLine[] {
+	if (!process.env.PRIME_AGENT_FEDERATION_RELAY?.trim()) {
+		return [];
+	}
+	try {
+		const identityPath = path.join(getAgentDir(), "federation", "identity.json");
+		const parsed = JSON.parse(fs.readFileSync(identityPath, "utf8")) as { phrase?: unknown };
+		return typeof parsed.phrase === "string" && parsed.phrase ? [{ label: "swarm", value: parsed.phrase }] : [];
+	} catch {
+		return [];
+	}
+}
+
 type StartupPromptBarrierOutcome = "admitted" | "retained" | "lifecycle-cancelled";
 
 type GoalAnnouncementSnapshot = {
@@ -1397,6 +1411,7 @@ export class InteractiveMode {
 					topPadding: true,
 					getHideStartHint: () => !this.isNewChat(),
 					getStartHint: () => this.startHint,
+					getExtraMetadata: () => getFederationSplashMetadata(),
 				},
 			);
 			this.headerContainer.addChild(this.builtInHeader);
