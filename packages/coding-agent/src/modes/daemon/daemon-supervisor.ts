@@ -1804,9 +1804,9 @@ export class DaemonSupervisor {
 		}
 
 		if (command.type === "send_message") {
-			// Federation targets ("peer-phrase/agent") route to the paired remote
-			// daemon instead of a local worker.
-			if (command.targetActiveSessionId.includes("/")) {
+			// Federation targets ("peer-phrase/agent", or a bare peer phrase)
+			// route to the paired remote daemon instead of a local worker.
+			if (this.federation?.isFederationTarget(command.targetActiveSessionId)) {
 				return success(
 					command.id,
 					command.type,

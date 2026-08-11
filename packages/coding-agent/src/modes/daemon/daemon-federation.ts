@@ -458,6 +458,16 @@ export class FederationService {
 		return this.identity.phrase;
 	}
 
+	/** True when the selector is a federation route: "phrase/agent", or a bare phrase we know. */
+	isFederationTarget(selector: string): boolean {
+		if (selector.includes("/")) return true;
+		try {
+			return this.peers.has(normalizeFederationPhrase(selector));
+		} catch {
+			return false;
+		}
+	}
+
 	async start(): Promise<void> {
 		mkdirSync(this.dir, { recursive: true, mode: 0o700 });
 		this.loadOrCreateIdentity();
