@@ -20,3 +20,17 @@ clients re-claim their phrases.
 ```bash
 node smoke-test.mjs   # builds nothing; spawns the release binary on a test port
 ```
+
+## Deployment (exe.dev)
+
+A public instance runs at `wss://roger-to-reef.exe.xyz` (exe.dev VM, HTTPS proxy → 127.0.0.1:8000).
+Cross-compiled from macOS with:
+
+```bash
+RUSTFLAGS="-C linker=rust-lld -C target-feature=+crt-static" \
+  cargo build --release --target x86_64-unknown-linux-musl
+```
+
+On the VM it runs as a systemd user service (`~/.config/systemd/user/federation-relay.service`,
+`Restart=always`, lingering enabled). The exe.dev edge proxy must be public:
+`ssh exe.dev` then `share set-public <vm>`.
